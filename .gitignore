@@ -1,0 +1,13 @@
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# shinyapps.io / rsconnect credentials - never commit these
+rsconnect/
+.Renviron
+
+# temporary files
+*.png.tmp
+tests/*.csv

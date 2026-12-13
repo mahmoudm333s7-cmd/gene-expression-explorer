@@ -1,0 +1,110 @@
+#!/usr/bin/env Rscript
+# =============================================================================
+#  tests/run-tests.R
+#
+#  Small checks that the pieces work without opening the app.
+#  Run from the project root:   Rscript tests/run-tests.R
+#
+#  Base R only (no testthat), so nothing extra has to be installed.
+# =============================================================================
+
+suppressPackageStartupMessages({
+  library(DESeq2)
+  library(ggplot2)
+})
+
+source("R/data.R")
+source("R/de.R")
+source("R/plots.R")
+
+passed <- 0
+check <- function(label, expr) {
+  ok <- isTRUE(tryCatch(expr, error = function(e) { message("  error: ", conditionMessage(e)); FALSE }))
+  if (!ok) stop("FAILED: ", label, call. = FALSE)
+  passed <<- passed + 1
+  cat("ok -", label, "\n")
+}
+
+expect_error <- function(label, expr, pattern = NULL) {
+  e <- tryCatch({ force(expr); NULL }, error = function(e) e)
+  if (is.null(e)) stop("FAILED (no error raised): ", label, call. = FALSE)
+  if (!is.null(pattern) && !grepl(pattern, conditionMessage(e))) {
+    stop("FAILED (wrong message): ", label, " -> ", conditionMessage(e), call. = FALSE)
+  }
+  passed <<- passed + 1
+  cat("ok -", label, "\n")
+}
+
+# ---- a tiny fake experiment: 4 samples, 2 groups, 200 genes ----------------
+set.seed(42)
+genes <- sprintf("gene%03d", 1:200)
+samples <- c("s1", "s2", "s3", "s4")
+# mean expression varies a lot between genes, and the counts are overdispersed
+# (negative binomial), which is what DESeq2 expects to see in real data.
+lambda <- 2^stats::rnorm(200, mean = 6, sd = 2)
+mat <- matrix(stats::rnbinom(200 * 4, mu = lambda, size = 5), nrow = 200,
+              dimnames = list(NULL, samples))
+rownames(mat) <- genes
+mat["gene001", c("s3", "s4")] <- mat["gene001", c("s3", "s4")] * 6  # true effect
+meta <- data.frame(condition = c("control", "control", "treated", "treated"),
+                   row.names = samples)
+
+# ---- R/data.R --------------------------------------------------------------
+tmp_counts <- tempfile(fileext = ".csv")
+write.csv(data.frame(gene_id = genes, mat, check.names = FALSE), tmp_counts, row.names = FALSE)
+counts <- read_counts_csv(tmp_counts)
+check("read_counts_csv keeps the gene ids and sample names",
+      identical(rownames(counts), genes) && identical(colnames(counts), samples))
+check("read_counts_csv returns a numeric matrix", is.numeric(counts) && is.matrix(counts))
+
+bad <- tempfile(fileext = ".csv")
+write.csv(data.frame(gene_id = genes, s1 = c(1.5, rep(1, 199)), s2 = 1), bad, row.names = FALSE)
+expect_error("read_counts_csv refuses non-integer counts", read_counts_csv(bad), "non-integer")
+
+bad2 <- tempfile(fileext = ".csv")
+write.csv(data.frame(gene_id = genes, s1 = c("x", rep("1", 199)), s2 = "1"), bad2, row.names = FALSE)
+expect_error("read_counts_csv refuses non-numeric counts", read_counts_csv(bad2), "non-numeric")
+
+tmp_meta <- tempfile(fileext = ".csv")
+write.csv(data.frame(sample_id = samples, condition = meta$condition), tmp_meta, row.names = FALSE)
+coldata <- read_coldata_csv(tmp_meta)
+check("read_coldata_csv uses the first column as row names",
+      identical(rownames(coldata), samples))
+
+check("check_inputs accepts matching files", length(check_inputs(counts, coldata)) == 0)
+wrong_meta <- coldata
+rownames(wrong_meta) <- c("s1", "s2", "s3", "sX")
+check("check_inputs reports a sample missing from the sheet",
+      length(check_inputs(counts, wrong_meta)) > 0)
+
+# ---- R/de.R ----------------------------------------------------------------
+fit <- run_deseq(counts, coldata, "condition", "control", NULL, "treated", "control",
+                 alpha = 0.05, shrink = TRUE)
+check("run_deseq returns a DESeqDataSet and a results table",
+      inherits(fit$dds, "DESeqDataSet") && inherits(fit$res, "DESeqResults"))
+check("run_deseq reports which shrinkage ran",
+      fit$shrunk %in% c("apeglm", "normal prior", "none"))
+check("run_deseq pre-filters genes", fit$n_genes_tested <= fit$n_genes_before)
+
+df <- results_dataframe(fit$res, 0.05, 1)
+check("results_dataframe has one row per tested gene", nrow(df) == fit$n_genes_tested)
+check("results_dataframe adds a status column",
+      all(c("gene", "padj", "status") %in% colnames(df)))
+check("results_dataframe is sorted by adjusted p-value",
+      !is.na(df$padj[1]) && df$padj[1] == min(df$padj, na.rm = TRUE))
+check("the spike-in gene is called up",
+      df$status[df$gene == "gene001"][1] == "up")
+
+expect_error("run_deseq refuses a single-sample group",
+             run_deseq(counts[, 1:3], coldata[1:3, , drop = FALSE], "condition", "control",
+                       NULL, "treated", "control"),
+             "at least 2 samples")
+
+# ---- R/plots.R -------------------------------------------------------------
+check("plot_volcano returns a ggplot", inherits(plot_volcano(df, 0.05, 1, "treated", "control"), "ggplot"))
+check("plot_pca returns a ggplot", inherits(plot_pca(fit$dds, "condition"), "ggplot"))
+check("plot_heatmap returns a ggplot", inherits(plot_heatmap(fit$dds, df, 0.05, 20), "ggplot"))
+check("plot_heatmap returns NULL when nothing is significant",
+      is.null(plot_heatmap(fit$dds, df, 1e-300, 20)))
+
+cat("\nall", passed, "checks passed\n")
