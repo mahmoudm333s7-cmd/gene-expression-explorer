@@ -14,6 +14,7 @@
 library(shiny)
 library(DESeq2)
 library(ggplot2)
+library(ggrepel)
 library(DT)
 
 source("R/data.R")
