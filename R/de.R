@@ -35,6 +35,7 @@ run_deseq <- function(counts, coldata, condition_col, reference_level = NULL,
                       alpha = 0.05, shrink = TRUE, min_count = 10) {
 
   coldata <- as.data.frame(coldata)
+  coldata <- align_coldata(counts, coldata)
 
   # --- 1. the design -------------------------------------------------------
   # DESeq2 works on factors, and the first level is the reference. We set the
