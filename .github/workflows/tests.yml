@@ -22,5 +22,7 @@ jobs:
           if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
           BiocManager::install("DESeq2", ask = FALSE, update = FALSE)
         shell: Rscript {0}
+      - name: Parse Shiny app
+        run: Rscript -e "invisible(parse(file = 'app.R'))"
       - name: Run tests
         run: Rscript tests/run-tests.R
