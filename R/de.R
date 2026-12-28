@@ -195,3 +195,36 @@ results_dataframe <- function(res, padj_cut, lfc_cut, symbols = NULL) {
 
   df[order(df$padj, na.last = TRUE), , drop = FALSE]
 }
+
+
+#' Create the canonical downstream pathway-enrichment handoff table.
+#'
+#' Only rows with a finite signed test statistic are exported, making this file
+#' directly usable as a preranked GSEA input after choosing the score column.
+pathway_export_table <- function(df, organism = "unspecified", id_type = "unspecified",
+                                 genome_assembly = "unspecified") {
+  required <- c("gene", "baseMean", "log2FoldChange", "stat", "pvalue", "padj")
+  missing <- setdiff(required, colnames(df))
+  if (length(missing) > 0) stop(paste("Missing columns for enrichment export:", paste(missing, collapse = ", ")))
+  keep <- !is.na(df$stat) & is.finite(df$stat)
+  symbol <- if ("symbol" %in% colnames(df)) as.character(df$symbol[keep]) else rep("", sum(keep))
+  data.frame(
+    gene_id = as.character(df$gene[keep]), gene_symbol = symbol,
+    baseMean = df$baseMean[keep], log2FoldChange = df$log2FoldChange[keep],
+    stat = df$stat[keep], pvalue = df$pvalue[keep], padj = df$padj[keep],
+    organism = organism, genome_assembly = genome_assembly, id_type = id_type,
+    stringsAsFactors = FALSE, check.names = FALSE
+  )
+}
+
+#' Return significant genes and the tested-gene universe for ORA.
+ora_gene_lists <- function(df, padj_cut, lfc_cut) {
+  if (!all(c("gene", "pvalue", "padj", "log2FoldChange") %in% colnames(df))) {
+    stop("Results table lacks the columns required for ORA gene lists.")
+  }
+  tested <- !is.na(df$pvalue)
+  significant <- tested & !is.na(df$padj) & !is.na(df$log2FoldChange) &
+    df$padj < padj_cut & abs(df$log2FoldChange) >= lfc_cut
+  list(background = as.character(df$gene[tested]),
+       significant = as.character(df$gene[significant]))
+}
