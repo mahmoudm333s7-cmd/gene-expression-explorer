@@ -199,7 +199,7 @@ MIT - see [LICENSE](LICENSE).
 
 ## Additional diagnostics and design validation
 
-The Shiny interface includes an MA plot (mean normalized counts versus log2 fold change) and a sample-correlation heatmap computed from variance-stabilized counts. The Pathway handoff tab exports the canonical DE table, signed Wald-statistic ranking, tested-gene ORA background and significant-gene list. Organism, identifier namespace and genome assembly are user-supplied metadata and are never inferred for uploaded data. These are exploratory diagnostics and do not replace inspection of the experimental design or model assumptions.
+The Shiny interface includes an MA plot (mean normalized counts versus log2 fold change) and a sample-correlation heatmap computed from variance-stabilized counts. The Results table tab provides downloads for the canonical GSEA-ready DE table, tested-gene ORA background and significant-gene list. Organism, identifier namespace and genome assembly are user-supplied metadata and are never inferred for uploaded data. These are exploratory diagnostics and do not replace inspection of the experimental design or model assumptions.
 
 Before fitting DESeq2, the app now aligns metadata to the count-matrix columns, checks that the requested condition and contrast levels exist, rejects missing covariate values, and checks the model matrix for full rank and residual degrees of freedom. A batch/donor variable that is perfectly confounded with condition is rejected rather than silently fitted. Paired designs can be represented by adding donor as the adjustment variable (for example, `~ donor + condition`), provided the design is identifiable and has adequate biological replication.
 
