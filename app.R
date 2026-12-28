@@ -67,6 +67,11 @@ ui <- fluidPage(
                  "Sample sheet: first column = sample id (matching the count columns exactly), then the grouping columns.")
       ),
 
+      h4(class = "section", "Downstream enrichment metadata"),
+      textInput("organism", "Organism (scientific name)", value = "unspecified"),
+      textInput("id_type", "Gene identifier namespace", value = "unspecified"),
+      textInput("genome_assembly", "Genome assembly/version", value = "unspecified"),
+
       h4(class = "section", "2. Design"),
       uiOutput("design_ui"),
 
@@ -400,6 +405,41 @@ server <- function(input, output, session) {
       lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
       writeLines(lists$significant, file)
     }
+  )
+
+  pathway_table <- reactive({
+    df <- results_df()
+    req(!is.null(df))
+    pathway_export_table(df, input$organism, input$id_type, input$genome_assembly)
+  })
+
+  ora_lists <- reactive({
+    df <- results_df()
+    req(!is.null(df))
+    ora_gene_lists(df, input$padj_cut, input$lfc_cut)
+  })
+
+  output$download_pathway_table <- downloadHandler(
+    filename = function() "differential_expression_pathway_handoff.tsv",
+    content = function(file) utils::write.table(pathway_table(), file, sep = "\t",
+                                                 quote = FALSE, row.names = FALSE)
+  )
+
+  output$download_gsea_ranked <- downloadHandler(
+    filename = function() "gsea_ranked_genes.tsv",
+    content = function(file) utils::write.table(pathway_table()[, c("gene_id", "stat")],
+                                                 file, sep = "\t", quote = FALSE,
+                                                 row.names = FALSE)
+  )
+
+  output$download_ora_background <- downloadHandler(
+    filename = function() "ora_tested_gene_universe.txt",
+    content = function(file) writeLines(ora_lists()$background, file)
+  )
+
+  output$download_ora_significant <- downloadHandler(
+    filename = function() "ora_significant_genes.txt",
+    content = function(file) writeLines(ora_lists()$significant, file)
   )
 
   output$methods <- renderUI({
