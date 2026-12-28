@@ -72,6 +72,12 @@ check("read_coldata_csv uses the first column as row names",
       identical(rownames(coldata), samples))
 
 check("check_inputs accepts matching files", length(check_inputs(counts, coldata)) == 0)
+shuffled_coldata <- coldata[c(4, 2, 1, 3), , drop = FALSE]
+aligned_coldata <- align_coldata(counts, shuffled_coldata)
+check("align_coldata reorders metadata to count-column order",
+      identical(rownames(aligned_coldata), colnames(counts)))
+check("align_coldata preserves each sample's metadata after reordering",
+      identical(aligned_coldata["s1", "condition"], coldata["s1", "condition"]))
 wrong_meta <- coldata
 rownames(wrong_meta) <- c("s1", "s2", "s3", "sX")
 check("check_inputs reports a sample missing from the sheet",
