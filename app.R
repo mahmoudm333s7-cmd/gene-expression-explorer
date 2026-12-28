@@ -378,7 +378,7 @@ server <- function(input, output, session) {
       df <- results_df()
       req(!is.null(df))
       export <- pathway_export_table(df, input$organism, input$id_type, input$genome_assembly)
-      utils::write.table(export, file, sep = "\\t", row.names = FALSE, quote = FALSE)
+      utils::write.table(export, file, sep = "\t", row.names = FALSE, quote = FALSE)
     }
   )
 
