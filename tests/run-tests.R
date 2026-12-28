@@ -72,18 +72,38 @@ check("read_coldata_csv uses the first column as row names",
       identical(rownames(coldata), samples))
 
 check("check_inputs accepts matching files", length(check_inputs(counts, coldata)) == 0)
+shuffled_coldata <- coldata[c(4, 2, 1, 3), , drop = FALSE]
+aligned_coldata <- align_coldata(counts, shuffled_coldata)
+check("align_coldata reorders metadata to count-column order",
+      identical(rownames(aligned_coldata), colnames(counts)))
+check("align_coldata preserves each sample's metadata after reordering",
+      identical(aligned_coldata["s1", "condition"], coldata["s1", "condition"]))
 wrong_meta <- coldata
 rownames(wrong_meta) <- c("s1", "s2", "s3", "sX")
 check("check_inputs reports a sample missing from the sheet",
       length(check_inputs(counts, wrong_meta)) > 0)
 
 # ---- R/de.R ----------------------------------------------------------------
-fit <- run_deseq(counts, coldata, "condition", "control", NULL, "treated", "control",
+fit <- run_deseq(counts, coldata[c(4, 2, 1, 3), , drop = FALSE],
+                 "condition", "control", NULL, "treated", "control",
                  alpha = 0.05, shrink = TRUE)
 check("run_deseq returns a DESeqDataSet and a results table",
       inherits(fit$dds, "DESeqDataSet") && inherits(fit$res, "DESeqResults"))
 check("run_deseq reports which shrinkage ran",
       fit$shrunk %in% c("apeglm", "normal prior", "none"))
+check("run_deseq aligns shuffled sample metadata before fitting",
+      identical(rownames(SummarizedExperiment::colData(fit$dds)), samples))
+expect_error("run_deseq rejects an unknown condition column",
+             run_deseq(counts, coldata, "missing_condition", "control", NULL,
+                       "treated", "control"), "condition column is missing")
+expect_error("run_deseq rejects a missing adjustment variable",
+             run_deseq(counts, coldata, "condition", "control", "missing_batch",
+                       "treated", "control"), "adjustment variable is missing")
+confounded <- coldata
+confounded$batch <- confounded$condition
+expect_error("run_deseq rejects a confounded design",
+             run_deseq(counts, confounded, "condition", "control", "batch",
+                       "treated", "control"), "not full rank")
 check("run_deseq pre-filters genes", fit$n_genes_tested <= fit$n_genes_before)
 
 df <- results_dataframe(fit$res, 0.05, 1)
@@ -92,6 +112,16 @@ check("results_dataframe adds a status column",
       all(c("gene", "padj", "status") %in% colnames(df)))
 check("results_dataframe is sorted by adjusted p-value",
       !is.na(df$padj[1]) && df$padj[1] == min(df$padj, na.rm = TRUE))
+pathway_export <- pathway_export_table(df, "Drosophila melanogaster", "FlyBase", "BDGP6")
+check("pathway export uses the canonical gene_id and stat columns",
+      all(c("gene_id", "gene_symbol", "log2FoldChange", "stat", "pvalue", "padj", "organism", "id_type") %in% colnames(pathway_export)))
+check("pathway export contains only finite GSEA ranking statistics",
+      all(is.finite(pathway_export$stat)))
+ora_lists <- ora_gene_lists(df, 0.05, 1)
+check("ORA significant genes are a subset of the tested-gene background",
+      all(ora_lists$significant %in% ora_lists$background))
+check("ORA background excludes genes without a test p-value",
+      all(ora_lists$background %in% df$gene[!is.na(df$pvalue)]))
 check("the spike-in gene is called up",
       df$status[df$gene == "gene001"][1] == "up")
 
@@ -102,6 +132,8 @@ expect_error("run_deseq refuses a single-sample group",
 
 # ---- R/plots.R -------------------------------------------------------------
 check("plot_volcano returns a ggplot", inherits(plot_volcano(df, 0.05, 1, "treated", "control"), "ggplot"))
+check("plot_ma returns a ggplot", inherits(plot_ma(df, 0.05, 1), "ggplot"))
+check("plot_sample_correlation returns a ggplot", inherits(plot_sample_correlation(fit$dds), "ggplot"))
 check("plot_pca returns a ggplot", inherits(plot_pca(fit$dds, "condition"), "ggplot"))
 check("plot_heatmap returns a ggplot", inherits(plot_heatmap(fit$dds, df, 0.05, 20), "ggplot"))
 check("plot_heatmap returns NULL when nothing is significant",

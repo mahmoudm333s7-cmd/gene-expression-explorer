@@ -98,6 +98,28 @@ check_inputs <- function(counts, coldata) {
   problems
 }
 
+#' Align sample metadata to the count-matrix column order.
+#'
+#' Validate that the two inputs contain exactly the same unique sample IDs,
+#' then explicitly reorder metadata before it reaches DESeq2.
+align_coldata <- function(counts, coldata) {
+  if (is.null(colnames(counts)) || is.null(rownames(coldata))) {
+    stop("The count matrix needs sample column names and the sample sheet needs sample row names.")
+  }
+  if (anyDuplicated(colnames(counts))) {
+    stop("The count matrix has duplicated sample IDs.")
+  }
+  if (anyDuplicated(rownames(coldata))) {
+    stop("The sample sheet has duplicated sample IDs.")
+  }
+
+  problems <- check_inputs(counts, coldata)
+  if (length(problems) > 0) {
+    stop(paste(problems, collapse = " "))
+  }
+  coldata[colnames(counts), , drop = FALSE]
+}
+
 #' Read an optional gene-id to gene-symbol lookup.
 #'
 #' The CSV needs a `gene_id` and a `symbol` column. Returns a named character

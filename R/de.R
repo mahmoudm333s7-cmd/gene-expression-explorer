@@ -35,6 +35,23 @@ run_deseq <- function(counts, coldata, condition_col, reference_level = NULL,
                       alpha = 0.05, shrink = TRUE, min_count = 10) {
 
   coldata <- as.data.frame(coldata)
+  coldata <- align_coldata(counts, coldata)
+
+  if (length(condition_col) != 1 || is.na(condition_col) ||
+      !condition_col %in% colnames(coldata)) {
+    stop("The selected condition column is missing from the sample sheet.")
+  }
+  if (anyNA(coldata[[condition_col]]) || any(!nzchar(trimws(as.character(coldata[[condition_col]]))))) {
+    stop("The condition column contains missing or empty values.")
+  }
+  if (length(numerator) != 1 || length(denominator) != 1 ||
+      is.na(numerator) || is.na(denominator) || identical(numerator, denominator)) {
+    stop("Choose two distinct, non-missing condition levels for the contrast.")
+  }
+  if (!numerator %in% as.character(coldata[[condition_col]]) ||
+      !denominator %in% as.character(coldata[[condition_col]])) {
+    stop("The requested numerator and denominator must both occur in the condition column.")
+  }
 
   # --- 1. the design -------------------------------------------------------
   # DESeq2 works on factors, and the first level is the reference. We set the
@@ -58,11 +75,35 @@ run_deseq <- function(counts, coldata, condition_col, reference_level = NULL,
   }
 
   design_terms <- character(0)
-  if (!is.null(adjust_for) && length(adjust_for) == 1 && nzchar(adjust_for) && adjust_for != "none") {
+  if (!is.null(adjust_for) && length(adjust_for) == 1 && !is.na(adjust_for) &&
+      nzchar(adjust_for) && adjust_for != "none") {
+    if (!adjust_for %in% colnames(coldata)) {
+      stop("The selected adjustment variable is missing from the sample sheet.")
+    }
+    if (identical(adjust_for, condition_col)) {
+      stop("The adjustment variable must differ from the condition variable.")
+    }
+    if (anyNA(coldata[[adjust_for]]) ||
+        any(!nzchar(trimws(as.character(coldata[[adjust_for]]))))) {
+      stop("The adjustment variable contains missing or empty values.")
+    }
     coldata[[adjust_for]] <- factor(as.character(coldata[[adjust_for]]))
+    if (nlevels(coldata[[adjust_for]]) < 2) {
+      stop("The adjustment variable must contain at least two levels.")
+    }
     design_terms <- adjust_for
   }
   design <- stats::as.formula(paste("~", paste(c(design_terms, condition_col), collapse = " + ")))
+
+  # Reject aliased/confounded designs before DESeq2 is called. A full-rank
+  # model matrix is necessary for the requested coefficients to be estimable.
+  design_matrix <- stats::model.matrix(design, data = coldata)
+  if (qr(design_matrix)$rank < ncol(design_matrix)) {
+    stop("The design is not full rank: condition and adjustment variables may be confounded.")
+  }
+  if (nrow(design_matrix) <= ncol(design_matrix)) {
+    stop("The design leaves no residual degrees of freedom; add biological replicates.")
+  }
 
   dds <- DESeq2::DESeqDataSetFromMatrix(countData = counts, colData = coldata, design = design)
 
@@ -153,4 +194,37 @@ results_dataframe <- function(res, padj_cut, lfc_cut, symbols = NULL) {
   df$status[significant & df$log2FoldChange <= -lfc_cut] <- "down"
 
   df[order(df$padj, na.last = TRUE), , drop = FALSE]
+}
+
+
+#' Create the canonical downstream pathway-enrichment handoff table.
+#'
+#' Only rows with a finite signed test statistic are exported, making this file
+#' directly usable as a preranked GSEA input after choosing the score column.
+pathway_export_table <- function(df, organism = "unspecified", id_type = "unspecified",
+                                 genome_assembly = "unspecified") {
+  required <- c("gene", "baseMean", "log2FoldChange", "stat", "pvalue", "padj")
+  missing <- setdiff(required, colnames(df))
+  if (length(missing) > 0) stop(paste("Missing columns for enrichment export:", paste(missing, collapse = ", ")))
+  keep <- !is.na(df$stat) & is.finite(df$stat)
+  symbol <- if ("symbol" %in% colnames(df)) as.character(df$symbol[keep]) else rep("", sum(keep))
+  data.frame(
+    gene_id = as.character(df$gene[keep]), gene_symbol = symbol,
+    baseMean = df$baseMean[keep], log2FoldChange = df$log2FoldChange[keep],
+    stat = df$stat[keep], pvalue = df$pvalue[keep], padj = df$padj[keep],
+    organism = organism, genome_assembly = genome_assembly, id_type = id_type,
+    stringsAsFactors = FALSE, check.names = FALSE
+  )
+}
+
+#' Return significant genes and the tested-gene universe for ORA.
+ora_gene_lists <- function(df, padj_cut, lfc_cut) {
+  if (!all(c("gene", "pvalue", "padj", "log2FoldChange") %in% colnames(df))) {
+    stop("Results table lacks the columns required for ORA gene lists.")
+  }
+  tested <- !is.na(df$pvalue)
+  significant <- tested & !is.na(df$padj) & !is.na(df$log2FoldChange) &
+    df$padj < padj_cut & abs(df$log2FoldChange) >= lfc_cut
+  list(background = as.character(df$gene[tested]),
+       significant = as.character(df$gene[significant]))
 }

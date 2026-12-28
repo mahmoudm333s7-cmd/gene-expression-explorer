@@ -173,3 +173,45 @@ plot_heatmap <- function(dds, df, padj_cut, n_genes = 30, sample_labels = NULL) 
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
                    panel.grid = ggplot2::element_blank())
 }
+
+#' MA plot: average normalized expression against log2 fold change.
+#'
+#' This plot helps reveal mean-dependent fold-change patterns. Genes without
+#' an adjusted p-value are retained as grey points when baseMean and LFC exist.
+plot_ma <- function(df, padj_cut = 0.05, lfc_cut = 1) {
+  d <- df[is.finite(df$baseMean) & df$baseMean > 0 & is.finite(df$log2FoldChange), , drop = FALSE]
+  if (nrow(d) == 0) return(NULL)
+  d$status <- "ns"
+  sig <- !is.na(d$padj) & d$padj < padj_cut
+  d$status[sig & d$log2FoldChange >= lfc_cut] <- "up"
+  d$status[sig & d$log2FoldChange <= -lfc_cut] <- "down"
+  d$status <- factor(d$status, levels = c("up", "down", "ns"))
+  ggplot2::ggplot(d, ggplot2::aes(x = .data$baseMean, y = .data$log2FoldChange,
+                                  colour = .data$status)) +
+    ggplot2::geom_point(alpha = 0.55, size = 1.1) +
+    ggplot2::scale_x_log10() +
+    ggplot2::scale_colour_manual(values = STATUS_COLOURS, drop = FALSE) +
+    ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey45") +
+    ggplot2::labs(x = "Mean normalized count (log10 scale)", y = "log2 fold change",
+                  colour = NULL, title = "MA plot") +
+    ggplot2::theme_bw(base_size = 13) +
+    ggplot2::theme(legend.position = "top")
+}
+
+#' Pairwise Pearson correlation of variance-stabilized sample profiles.
+plot_sample_correlation <- function(dds) {
+  vsd <- stabilise_counts(dds, blind = TRUE)
+  mat <- SummarizedExperiment::assay(vsd)
+  correlation <- stats::cor(mat, method = "pearson", use = "pairwise.complete.obs")
+  long <- as.data.frame(as.table(correlation), stringsAsFactors = FALSE)
+  colnames(long) <- c("sample_1", "sample_2", "correlation")
+  ggplot2::ggplot(long, ggplot2::aes(x = .data$sample_1, y = .data$sample_2,
+                                    fill = .data$correlation)) +
+    ggplot2::geom_tile() +
+    ggplot2::scale_fill_gradient2(low = "#1f618d", mid = "white", high = "#b03a2e",
+                                  midpoint = 0, limits = c(-1, 1), name = "Pearson r") +
+    ggplot2::labs(x = NULL, y = NULL, title = "Sample correlation (vst counts)") +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
+                   panel.grid = ggplot2::element_blank())
+}

@@ -48,7 +48,7 @@ ui <- fluidPage(
 
   div(class = "app-header",
       h1("Gene Expression Explorer"),
-      p("Differential expression with DESeq2: volcano plot, PCA, heatmap and a filterable results table.")),
+      p("Differential expression with DESeq2: volcano and MA plots, PCA, sample correlation, heatmap and a filterable results table.")),
 
   sidebarLayout(
     sidebarPanel(
@@ -66,6 +66,11 @@ ui <- fluidPage(
         helpText("Count matrix: one row per gene, first column = gene id, then one column per sample.",
                  "Sample sheet: first column = sample id (matching the count columns exactly), then the grouping columns.")
       ),
+
+      h4(class = "section", "Downstream enrichment metadata"),
+      textInput("organism", "Organism (scientific name)", value = "unspecified"),
+      textInput("id_type", "Gene identifier namespace", value = "unspecified"),
+      textInput("genome_assembly", "Genome assembly/version", value = "unspecified"),
 
       h4(class = "section", "2. Design"),
       uiOutput("design_ui"),
@@ -88,14 +93,20 @@ ui <- fluidPage(
         tabPanel("Volcano",
                  plotOutput("volcano", height = "520px"),
                  htmlOutput("volcano_note")),
+        tabPanel("MA plot", plotOutput("ma", height = "520px")),
         tabPanel("PCA",
                  plotOutput("pca", height = "520px"),
                  htmlOutput("pca_note")),
+        tabPanel("Sample correlation", plotOutput("correlation", height = "520px")),
         tabPanel("Heatmap",
                  plotOutput("heatmap", height = "620px"),
                  htmlOutput("heatmap_note")),
         tabPanel("Results table",
-                 div(style = "margin: 10px 0;", downloadButton("download", "Download results as CSV")),
+                 div(style = "margin: 10px 0;",
+                     downloadButton("download", "Download results as CSV"),
+                     downloadButton("download_pathway", "Download GSEA-ready TSV"),
+                     downloadButton("download_ora_background", "Download ORA background"),
+                     downloadButton("download_ora_significant", "Download ORA significant genes")),
                  DTOutput("table")),
         tabPanel("Methods and limits", htmlOutput("methods"))
       )
@@ -284,6 +295,18 @@ server <- function(input, output, session) {
       input$padj_cut, input$lfc_cut))
   })
 
+  output$ma <- renderPlot({
+    a <- safe_analysis()
+    if (inherits(a, "error")) return(NULL)
+    plot_ma(results_df(), input$padj_cut, input$lfc_cut)
+  }, res = 105)
+
+  output$correlation <- renderPlot({
+    a <- safe_analysis()
+    if (inherits(a, "error")) return(NULL)
+    plot_sample_correlation(a$dds)
+  }, res = 105)
+
   output$pca <- renderPlot({
     a <- safe_analysis()
     if (inherits(a, "error")) return(NULL)
@@ -349,6 +372,37 @@ server <- function(input, output, session) {
     content = function(file) utils::write.csv(results_df(), file, row.names = FALSE)
   )
 
+
+  output$download_pathway <- downloadHandler(
+    filename = function() sprintf("pathway_handoff_%s_vs_%s.tsv", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      export <- pathway_export_table(df, input$organism, input$id_type, input$genome_assembly)
+      utils::write.table(export, file, sep = "\t", row.names = FALSE, quote = FALSE)
+    }
+  )
+
+  output$download_ora_background <- downloadHandler(
+    filename = function() sprintf("ora_background_%s_vs_%s.txt", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
+      writeLines(lists$background, file)
+    }
+  )
+
+  output$download_ora_significant <- downloadHandler(
+    filename = function() sprintf("ora_significant_%s_vs_%s.txt", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
+      writeLines(lists$significant, file)
+    }
+  )
+
   output$methods <- renderUI({
     a <- safe_analysis()
     design_text <- if (inherits(a, "error")) "not run yet" else paste(deparse(a$design), collapse = " ")
@@ -371,7 +425,7 @@ server <- function(input, output, session) {
       FDR used for filtering: %s<br>Fold-change shrinkage: %s</p>
       <h4>What it does not do</h4>
       <ul>
-        <li>No batch correction beyond adding one covariate to the design.</li>
+        <li>No batch correction beyond adding one covariate to the design; confounded or rank-deficient designs are rejected.</li>
         <li>One contrast at a time; there is no loop over all pairwise comparisons.</li>
         <li>No gene-set enrichment, no pathway analysis, no isoform-level analysis.</li>
         <li>The heatmap has no dendrogram, and the plots are for reading, not for publication.</li>
