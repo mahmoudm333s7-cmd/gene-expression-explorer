@@ -112,6 +112,16 @@ check("results_dataframe adds a status column",
       all(c("gene", "padj", "status") %in% colnames(df)))
 check("results_dataframe is sorted by adjusted p-value",
       !is.na(df$padj[1]) && df$padj[1] == min(df$padj, na.rm = TRUE))
+pathway_export <- pathway_export_table(df, "Drosophila melanogaster", "FlyBase", "BDGP6")
+check("pathway export uses the canonical gene_id and stat columns",
+      all(c("gene_id", "gene_symbol", "log2FoldChange", "stat", "pvalue", "padj", "organism", "id_type") %in% colnames(pathway_export)))
+check("pathway export contains only finite GSEA ranking statistics",
+      all(is.finite(pathway_export$stat)))
+ora_lists <- ora_gene_lists(df, 0.05, 1)
+check("ORA significant genes are a subset of the tested-gene background",
+      all(ora_lists$significant %in% ora_lists$background))
+check("ORA background excludes genes without a test p-value",
+      all(ora_lists$background %in% df$gene[!is.na(df$pvalue)]))
 check("the spike-in gene is called up",
       df$status[df$gene == "gene001"][1] == "up")
 
