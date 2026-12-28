@@ -48,7 +48,7 @@ ui <- fluidPage(
 
   div(class = "app-header",
       h1("Gene Expression Explorer"),
-      p("Differential expression with DESeq2: volcano plot, PCA, heatmap and a filterable results table.")),
+      p("Differential expression with DESeq2: volcano and MA plots, PCA, sample correlation, heatmap and a filterable results table.")),
 
   sidebarLayout(
     sidebarPanel(
@@ -284,6 +284,18 @@ server <- function(input, output, session) {
       input$padj_cut, input$lfc_cut))
   })
 
+  output$ma <- renderPlot({
+    a <- safe_analysis()
+    if (inherits(a, "error")) return(NULL)
+    plot_ma(results_df(), input$padj_cut, input$lfc_cut)
+  }, res = 105)
+
+  output$correlation <- renderPlot({
+    a <- safe_analysis()
+    if (inherits(a, "error")) return(NULL)
+    plot_sample_correlation(a$dds)
+  }, res = 105)
+
   output$pca <- renderPlot({
     a <- safe_analysis()
     if (inherits(a, "error")) return(NULL)
@@ -371,7 +383,7 @@ server <- function(input, output, session) {
       FDR used for filtering: %s<br>Fold-change shrinkage: %s</p>
       <h4>What it does not do</h4>
       <ul>
-        <li>No batch correction beyond adding one covariate to the design.</li>
+        <li>No batch correction beyond adding one covariate to the design; confounded or rank-deficient designs are rejected.</li>
         <li>One contrast at a time; there is no loop over all pairwise comparisons.</li>
         <li>No gene-set enrichment, no pathway analysis, no isoform-level analysis.</li>
         <li>The heatmap has no dendrogram, and the plots are for reading, not for publication.</li>
