@@ -84,12 +84,26 @@ check("check_inputs reports a sample missing from the sheet",
       length(check_inputs(counts, wrong_meta)) > 0)
 
 # ---- R/de.R ----------------------------------------------------------------
-fit <- run_deseq(counts, coldata, "condition", "control", NULL, "treated", "control",
+fit <- run_deseq(counts, coldata[c(4, 2, 1, 3), , drop = FALSE],
+                 "condition", "control", NULL, "treated", "control",
                  alpha = 0.05, shrink = TRUE)
 check("run_deseq returns a DESeqDataSet and a results table",
       inherits(fit$dds, "DESeqDataSet") && inherits(fit$res, "DESeqResults"))
 check("run_deseq reports which shrinkage ran",
       fit$shrunk %in% c("apeglm", "normal prior", "none"))
+check("run_deseq aligns shuffled sample metadata before fitting",
+      identical(rownames(SummarizedExperiment::colData(fit$dds)), samples))
+expect_error("run_deseq rejects an unknown condition column",
+             run_deseq(counts, coldata, "missing_condition", "control", NULL,
+                       "treated", "control"), "condition column is missing")
+expect_error("run_deseq rejects a missing adjustment variable",
+             run_deseq(counts, coldata, "condition", "control", "missing_batch",
+                       "treated", "control"), "adjustment variable is missing")
+confounded <- coldata
+confounded$batch <- confounded$condition
+expect_error("run_deseq rejects a confounded design",
+             run_deseq(counts, confounded, "condition", "control", "batch",
+                       "treated", "control"), "not full rank")
 check("run_deseq pre-filters genes", fit$n_genes_tested <= fit$n_genes_before)
 
 df <- results_dataframe(fit$res, 0.05, 1)
