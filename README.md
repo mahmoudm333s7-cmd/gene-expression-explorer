@@ -196,3 +196,9 @@ GitHub repo) or to shinyapps.io with `rsconnect::deployApp()`.
 ## License
 
 MIT - see [LICENSE](LICENSE).
+
+## Additional diagnostics and design validation
+
+The Shiny interface includes an MA plot (mean normalized counts versus log2 fold change) and a sample-correlation heatmap computed from variance-stabilized counts. These are exploratory diagnostics and do not replace inspection of the experimental design or model assumptions.
+
+Before fitting DESeq2, the app now aligns metadata to the count-matrix columns, checks that the requested condition and contrast levels exist, rejects missing covariate values, and checks the model matrix for full rank and residual degrees of freedom. A batch/donor variable that is perfectly confounded with condition is rejected rather than silently fitted. Paired designs can be represented by adding donor as the adjustment variable (for example, `~ donor + condition`), provided the design is identifiable and has adequate biological replication.
