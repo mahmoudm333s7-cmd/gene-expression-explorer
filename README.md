@@ -202,3 +202,8 @@ MIT - see [LICENSE](LICENSE).
 The Shiny interface includes an MA plot (mean normalized counts versus log2 fold change) and a sample-correlation heatmap computed from variance-stabilized counts. These are exploratory diagnostics and do not replace inspection of the experimental design or model assumptions.
 
 Before fitting DESeq2, the app now aligns metadata to the count-matrix columns, checks that the requested condition and contrast levels exist, rejects missing covariate values, and checks the model matrix for full rank and residual degrees of freedom. A batch/donor variable that is perfectly confounded with condition is rejected rather than silently fitted. Paired designs can be represented by adding donor as the adjustment variable (for example, `~ donor + condition`), provided the design is identifiable and has adequate biological replication.
+
+
+## Pathway-enrichment handoff
+
+In the Results table tab, the app provides downloads for a GSEA-ready TSV (finite signed test statistics), the ORA tested-gene background, and the ORA significant-gene list. The organism, identifier namespace and genome assembly fields in the sidebar are written into the TSV as metadata; replace the unspecified defaults with the correct values before using the export. The ORA background includes genes with a non-missing test p-value, while the significant list applies the selected adjusted-p-value and absolute log2-fold-change thresholds. The exported files can be used by Pathway Enrichment Studio.
