@@ -18,7 +18,7 @@ jobs:
       - uses: r-lib/actions/setup-pandoc@v2
       - name: Install R dependencies
         run: |
-          install.packages(c("shiny", "ggplot2", "ggrepel", "DT", "testthat"))
+          install.packages(c("ggplot2", "ggrepel"))
           if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
           BiocManager::install("DESeq2", ask = FALSE, update = FALSE)
         shell: Rscript {0}
