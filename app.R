@@ -82,10 +82,6 @@ ui <- fluidPage(
       numericInput("lfc_cut", "Minimum |log2 fold change|",
                    value = 1, min = 0, max = 10, step = 0.5),
       checkboxInput("shrink", "Shrink fold changes", value = TRUE),
-      h4(class = "section", "4. Enrichment handoff metadata"),
-      textInput("organism", "Organism", value = "unspecified"),
-      textInput("id_type", "Gene ID type", value = "unspecified"),
-      textInput("genome_assembly", "Genome assembly", value = "unspecified"),
       actionButton("run", "Run DESeq2", class = "btn-primary"),
       helpText("DESeq2 runs only when you press the button, so changing a cut-off or a plot setting does not repeat the model fit.")
     ),
@@ -405,41 +401,6 @@ server <- function(input, output, session) {
       lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
       writeLines(lists$significant, file)
     }
-  )
-
-  pathway_table <- reactive({
-    df <- results_df()
-    req(!is.null(df))
-    pathway_export_table(df, input$organism, input$id_type, input$genome_assembly)
-  })
-
-  ora_lists <- reactive({
-    df <- results_df()
-    req(!is.null(df))
-    ora_gene_lists(df, input$padj_cut, input$lfc_cut)
-  })
-
-  output$download_pathway_table <- downloadHandler(
-    filename = function() "differential_expression_pathway_handoff.tsv",
-    content = function(file) utils::write.table(pathway_table(), file, sep = "\t",
-                                                 quote = FALSE, row.names = FALSE)
-  )
-
-  output$download_gsea_ranked <- downloadHandler(
-    filename = function() "gsea_ranked_genes.tsv",
-    content = function(file) utils::write.table(pathway_table()[, c("gene_id", "stat")],
-                                                 file, sep = "\t", quote = FALSE,
-                                                 row.names = FALSE)
-  )
-
-  output$download_ora_background <- downloadHandler(
-    filename = function() "ora_tested_gene_universe.txt",
-    content = function(file) writeLines(ora_lists()$background, file)
-  )
-
-  output$download_ora_significant <- downloadHandler(
-    filename = function() "ora_significant_genes.txt",
-    content = function(file) writeLines(ora_lists()$significant, file)
   )
 
   output$methods <- renderUI({
