@@ -77,6 +77,10 @@ ui <- fluidPage(
       numericInput("lfc_cut", "Minimum |log2 fold change|",
                    value = 1, min = 0, max = 10, step = 0.5),
       checkboxInput("shrink", "Shrink fold changes", value = TRUE),
+      h4(class = "section", "4. Enrichment handoff metadata"),
+      textInput("organism", "Organism", value = "unspecified"),
+      textInput("id_type", "Gene ID type", value = "unspecified"),
+      textInput("genome_assembly", "Genome assembly", value = "unspecified"),
       actionButton("run", "Run DESeq2", class = "btn-primary"),
       helpText("DESeq2 runs only when you press the button, so changing a cut-off or a plot setting does not repeat the model fit.")
     ),
@@ -97,7 +101,11 @@ ui <- fluidPage(
                  plotOutput("heatmap", height = "620px"),
                  htmlOutput("heatmap_note")),
         tabPanel("Results table",
-                 div(style = "margin: 10px 0;", downloadButton("download", "Download results as CSV")),
+                 div(style = "margin: 10px 0;",
+                     downloadButton("download", "Download results as CSV"),
+                     downloadButton("download_pathway", "Download GSEA-ready TSV"),
+                     downloadButton("download_ora_background", "Download ORA background"),
+                     downloadButton("download_ora_significant", "Download ORA significant genes")),
                  DTOutput("table")),
         tabPanel("Methods and limits", htmlOutput("methods"))
       )
@@ -361,6 +369,37 @@ server <- function(input, output, session) {
   output$download <- downloadHandler(
     filename = function() sprintf("deseq2_%s_vs_%s.csv", input$numerator, input$denominator),
     content = function(file) utils::write.csv(results_df(), file, row.names = FALSE)
+  )
+
+
+  output$download_pathway <- downloadHandler(
+    filename = function() sprintf("pathway_handoff_%s_vs_%s.tsv", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      export <- pathway_export_table(df, input$organism, input$id_type, input$genome_assembly)
+      utils::write.table(export, file, sep = "\\t", row.names = FALSE, quote = FALSE)
+    }
+  )
+
+  output$download_ora_background <- downloadHandler(
+    filename = function() sprintf("ora_background_%s_vs_%s.txt", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
+      writeLines(lists$background, file)
+    }
+  )
+
+  output$download_ora_significant <- downloadHandler(
+    filename = function() sprintf("ora_significant_%s_vs_%s.txt", input$numerator, input$denominator),
+    content = function(file) {
+      df <- results_df()
+      req(!is.null(df))
+      lists <- ora_gene_lists(df, input$padj_cut, input$lfc_cut)
+      writeLines(lists$significant, file)
+    }
   )
 
   output$methods <- renderUI({
