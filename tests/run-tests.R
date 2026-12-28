@@ -122,6 +122,8 @@ expect_error("run_deseq refuses a single-sample group",
 
 # ---- R/plots.R -------------------------------------------------------------
 check("plot_volcano returns a ggplot", inherits(plot_volcano(df, 0.05, 1, "treated", "control"), "ggplot"))
+check("plot_ma returns a ggplot", inherits(plot_ma(df, 0.05, 1), "ggplot"))
+check("plot_sample_correlation returns a ggplot", inherits(plot_sample_correlation(fit$dds), "ggplot"))
 check("plot_pca returns a ggplot", inherits(plot_pca(fit$dds, "condition"), "ggplot"))
 check("plot_heatmap returns a ggplot", inherits(plot_heatmap(fit$dds, df, 0.05, 20), "ggplot"))
 check("plot_heatmap returns NULL when nothing is significant",
