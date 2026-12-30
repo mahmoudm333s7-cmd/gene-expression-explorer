@@ -139,4 +139,34 @@ check("plot_heatmap returns a ggplot", inherits(plot_heatmap(fit$dds, df, 0.05, 
 check("plot_heatmap returns NULL when nothing is significant",
       is.null(plot_heatmap(fit$dds, df, 1e-300, 20)))
 
+# ---- Paired airway example defaults and comparison ------------------------
+airway_counts <- read_counts_csv("data/airway_counts.csv.gz")
+airway_coldata <- read_coldata_csv("data/airway_coldata.csv")
+check("default_adjust_for selects donor for the paired airway example",
+      identical(default_adjust_for(airway_coldata, "condition", is_example = TRUE), "donor"))
+check("default_adjust_for keeps none for uploaded data even if donor exists",
+      identical(default_adjust_for(airway_coldata, "condition", is_example = FALSE), "none"))
+check("default_adjust_for returns none when donor is itself the condition column",
+      identical(default_adjust_for(airway_coldata, "donor", is_example = TRUE), "none"))
+
+airway_unpaired <- run_deseq(airway_counts, airway_coldata, "condition", "untrt",
+                             adjust_for = NULL, numerator = "trt", denominator = "untrt",
+                             alpha = 0.05, shrink = TRUE)
+airway_paired <- run_deseq(airway_counts, airway_coldata, "condition", "untrt",
+                           adjust_for = "donor", numerator = "trt", denominator = "untrt",
+                           alpha = 0.05, shrink = TRUE)
+sig_unpaired <- sum(!is.na(airway_unpaired$res$padj) & airway_unpaired$res$padj < 0.05)
+sig_paired <- sum(!is.na(airway_paired$res$padj) & airway_paired$res$padj < 0.05)
+cat(sprintf("  airway padj < 0.05 (DESeq2 %s): ~ condition = %d (tested %d), ~ donor + condition = %d (tested %d), shrink = %s\n",
+            as.character(utils::packageVersion("DESeq2")),
+            sig_unpaired, airway_unpaired$n_genes_tested,
+            sig_paired, airway_paired$n_genes_tested,
+            airway_paired$shrunk))
+check("airway unpaired run uses ~ condition",
+      identical(all.vars(airway_unpaired$design), "condition"))
+check("airway paired run uses ~ donor + condition",
+      identical(all.vars(airway_paired$design), c("donor", "condition")))
+check("adjusting for donor in paired airway data detects more genes at padj < 0.05",
+      sig_paired > sig_unpaired && sig_unpaired > 1000 && sig_paired > 2000)
+
 cat("\nall", passed, "checks passed\n")

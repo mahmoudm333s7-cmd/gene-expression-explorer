@@ -128,7 +128,9 @@ server <- function(input, output, session) {
       list(counts  = read_counts_csv(DEFAULT_COUNTS),
            coldata = read_coldata_csv(DEFAULT_COLDATA),
            symbols = read_gene_symbols(DEFAULT_SYMBOLS),
-           label   = "airway example data (Bioconductor)")
+           label   = "airway example data (Bioconductor)",
+           source  = "example",
+           is_example = TRUE)
     } else {
       req(input$counts_file, input$coldata_file)
       counts  <- read_counts_csv(input$counts_file$datapath)
@@ -139,13 +141,20 @@ server <- function(input, output, session) {
       }
       # Uploads keep their own gene ids: no symbol lookup is bundled for them.
       list(counts = counts, coldata = coldata, symbols = NULL,
-           label = input$counts_file$name)
+           label = input$counts_file$name,
+           source = paste("upload", input$counts_file$name, input$coldata_file$name, sep = ":"),
+           is_example = FALSE)
     }
   })
 
   safe_data <- reactive({
     tryCatch(data_bundle(), error = function(e) e)
   })
+
+  # Track the last dataset + condition combination so switching datasets resets
+  # "Adjust for" (donor for the paired airway example, none for uploads) while
+  # preserving a user's manual change when only the reference level updates.
+  last_design_key <- reactiveVal(NULL)
 
   # ---- 2. the sidebar choices, built from the sample sheet ---------------
   output$design_ui <- renderUI({
@@ -166,13 +175,30 @@ server <- function(input, output, session) {
       ref_default <- input$reference_level
     }
 
+    adjust_choices <- c("none", setdiff(cols, chosen))
+    current_key <- paste(d$source, chosen, sep = "::")
+    prev_adjust <- isolate(input$adjust_for)
+    adjust_selected <- if (identical(isolate(last_design_key()), current_key) &&
+                           !is.null(prev_adjust) && prev_adjust %in% adjust_choices) {
+      prev_adjust
+    } else {
+      default_adjust_for(d$coldata, chosen, is_example = isTRUE(d$is_example))
+    }
+    last_design_key(current_key)
+
+    show_airway_note <- isTRUE(d$is_example) && "donor" %in% setdiff(cols, chosen)
+
     tagList(
       selectInput("condition_col", "Column with the groups to compare",
                   choices = cols, selected = chosen),
       selectInput("reference_level", "Reference level (baseline)",
                   choices = levels_now, selected = ref_default),
       selectInput("adjust_for", "Adjust for (optional)",
-                  choices = c("none", setdiff(cols, chosen)), selected = "none"),
+                  choices = adjust_choices, selected = adjust_selected),
+      if (show_airway_note)
+        helpText("The bundled airway example is paired (4 donors × 2 conditions: untreated and treated). Adjusting for 'donor' (~ donor + condition) controls for baseline differences between cell lines so treatment effects are not masked by donor variation. Switch to 'none' to compare with the unadjusted ~ condition model.")
+      else
+        helpText("Defaults to 'none' for uploaded data. Select a donor, pair, or batch column if your samples are paired or share a known batch effect (e.g. ~ donor + condition)."),
       if (length(levels_now) < 2)
         helpText("This column has one value only, so it cannot be compared.")
     )
@@ -209,9 +235,12 @@ server <- function(input, output, session) {
   observeEvent(input$run, trigger(trigger() + 1L))
 
   # Run the example analysis once, as soon as the sidebar has finished building
-  # its choices, so the page opens with a picture instead of an empty tab.
+  # its choices (including adjust_for so the paired airway example starts with
+  # ~ donor + condition rather than racing with an unset covariate), so the page
+  # opens with a picture instead of an empty tab.
   observe({
-    if (trigger() == 0 && !is.null(input$condition_col) && !is.null(input$denominator)) {
+    if (trigger() == 0 && !is.null(input$condition_col) &&
+        !is.null(input$adjust_for) && !is.null(input$denominator)) {
       trigger(1L)
     }
   })
@@ -290,9 +319,10 @@ server <- function(input, output, session) {
   output$volcano_note <- renderUI({
     a <- safe_analysis()
     if (inherits(a, "error")) return(NULL)
+    design_text <- paste(deparse(a$design), collapse = " ")
     div(class = "note", sprintf(
-      "Dashed lines mark the cut-offs: adjusted p-value < %s and |log2 fold change| >= %s. The 8 significant genes with the smallest adjusted p-values are labelled. Points with no adjusted p-value (DESeq2's independent filtering) are not drawn.",
-      input$padj_cut, input$lfc_cut))
+      "Model design: %s. Dashed lines mark the cut-offs: adjusted p-value < %s and |log2 fold change| >= %s. The 8 significant genes with the smallest adjusted p-values are labelled. Points with no adjusted p-value (DESeq2's independent filtering) are not drawn.",
+      design_text, input$padj_cut, input$lfc_cut))
   })
 
   output$ma <- renderPlot({

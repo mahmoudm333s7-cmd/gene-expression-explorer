@@ -54,8 +54,14 @@ or from a terminal:
 Rscript -e 'shiny::runApp(".")'
 ```
 
-The app opens with the example data already analysed, so you can see all four
-views without preparing anything.
+The app opens with the example data already analysed under the paired design
+`~ donor + condition`, so you can see all four views without preparing
+anything. Because the airway experiment measures each of 4 donors under both
+untreated and dexamethasone-treated conditions, the app defaults **Adjust for**
+to `donor` **for the bundled example only** (uploaded datasets default to `none`
+until you choose a pairing or batch column yourself). You can switch **Adjust
+for** back to `none` to compare `~ donor + condition` against the unadjusted
+`~ condition` model.
 
 ## The example data
 
@@ -129,7 +135,9 @@ workflow (Love et al.):
 1. **Design** - the grouping column becomes a factor and the baseline you chose
    becomes the reference level, so every fold change reads "other group over
    baseline". An optional covariate is added to the formula, e.g. `~ donor +
-   condition`.
+   condition`. For the bundled paired airway example (4 donors × 2 conditions),
+   **Adjust for** defaults to `donor` automatically; for uploaded data it
+   defaults to `none`.
 2. **Pre-filtering** - genes with fewer than 10 reads in fewer samples than the
    smallest group are dropped. This is a filter on expression, not on the
    result, so it does not bias the p-values.
@@ -153,7 +161,7 @@ R/de.R                     run_deseq(): the DESeq2 analysis, and the results dat
 R/plots.R                  volcano, PCA and heatmap as plain ggplot2 functions
 data/                      the bundled airway data and the gene-symbol lookup
 data-raw/                  the scripts that regenerate data/ from their sources
-tests/run-tests.R          19 checks that run without opening the app
+tests/run-tests.R          base R unit and airway paired-design checks
 DEPLOY.md                  how to put the app online
 ```
 
@@ -163,9 +171,11 @@ DEPLOY.md                  how to put the app online
 Rscript tests/run-tests.R
 ```
 
-The tests build a small simulated experiment and check the file readers, the
-input validation, the analysis, the results table and that all three plots are
-returned. No test framework to install: it is base R.
+The tests check the file readers, input validation, sample alignment,
+confounded-design rejection, covariate defaults (paired airway example vs
+uploads), a small simulated DESeq2 fit, the real bundled airway dataset
+(`~ donor + condition` vs `~ condition` at `padj < 0.05`), the results table,
+pathway exports, and all plots. No test framework to install: it is base R.
 
 ## Limitations
 

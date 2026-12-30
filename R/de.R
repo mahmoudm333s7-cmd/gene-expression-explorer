@@ -11,6 +11,19 @@
 #    4. extract the contrast, optionally with shrunken fold changes
 # =============================================================================
 
+#' Choose the default adjustment covariate for a dataset.
+#'
+#' The bundled airway example is a paired experiment (4 donors x 2 conditions),
+#' so adjusting for donor accounts for baseline differences between cell lines.
+#' Uploaded datasets default to "none" until the user inspects their own design.
+default_adjust_for <- function(coldata, condition_col, is_example = FALSE) {
+  cols <- setdiff(colnames(coldata), condition_col)
+  if (isTRUE(is_example) && "donor" %in% cols) {
+    return("donor")
+  }
+  "none"
+}
+
 #' Run a full DESeq2 analysis.
 #'
 #' @param counts         numeric matrix, genes x samples (from read_counts_csv)
