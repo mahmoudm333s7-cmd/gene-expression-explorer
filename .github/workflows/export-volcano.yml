@@ -1,0 +1,75 @@
+name: Export donor-adjusted airway volcano plot
+
+on:
+  push:
+    branches: ["docs/airway-donor-volcano"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+      - name: Install R dependencies
+        run: |
+          install.packages(c("ggplot2", "ggrepel"))
+          if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+          BiocManager::install("DESeq2", ask = FALSE, update = FALSE)
+        shell: Rscript {0}
+      - name: Render donor-adjusted GSE52778 volcano plot
+        run: |
+          source("R/data.R")
+          source("R/de.R")
+          source("R/plots.R")
+          counts  <- read_counts_csv("data/airway_counts.csv.gz")
+          coldata <- read_coldata_csv("data/airway_coldata.csv")
+          symbols <- read_gene_symbols("data/airway_gene_symbols.csv.gz")
+          fit <- run_deseq(
+            counts, coldata,
+            condition_col = "condition", reference_level = "untrt",
+            adjust_for = "donor", numerator = "trt", denominator = "untrt",
+            alpha = 0.05, shrink = TRUE
+          )
+          df <- results_dataframe(fit$res, 0.05, 1, symbols = symbols)
+          n_up   <- sum(df$status == "up")
+          n_down <- sum(df$status == "down")
+          n_padj <- sum(!is.na(df$padj) & df$padj < 0.05)
+          ver    <- as.character(utils::packageVersion("DESeq2"))
+          p <- plot_volcano(df, 0.05, 1, numerator = "trt", denominator = "untrt", n_label = 8) +
+            ggplot2::labs(
+              title = "Airway RNA-seq (GSE52778): dexamethasone vs untreated (~ donor + condition)",
+              subtitle = sprintf(
+                "DESeq2 %s (%s shrinkage) | %d tested | %d padj < 0.05 | %d up, %d down (|log2FC| >= 1)",
+                ver, fit$shrunk, fit$n_genes_tested, n_padj, n_up, n_down
+              )
+            ) +
+            ggplot2::theme(
+              plot.title = ggplot2::element_text(size = 13, face = "bold"),
+              plot.subtitle = ggplot2::element_text(size = 10, colour = "grey30")
+            )
+          dir.create("docs", showWarnings = FALSE)
+          ggplot2::ggsave("docs/airway_donor_volcano.png", plot = p, width = 10, height = 6.25, dpi = 180, bg = "white")
+          top8 <- utils::head(df[df$status != "ns", , drop = FALSE], 8)
+          top_str <- paste(sprintf('"%s"', top8$label), collapse = ", ")
+          json_txt <- sprintf(
+            '{\n  "dataset": "GSE52778 (Bioconductor airway)",\n  "design": "~ donor + condition",\n  "contrast": "trt vs untrt",\n  "deseq2_version": "%s",\n  "shrinkage": "%s",\n  "genes_before": %d,\n  "genes_tested": %d,\n  "genes_filtered": %d,\n  "sig_padj_005": %d,\n  "up_lfc1_padj005": %d,\n  "down_lfc1_padj005": %d,\n  "top_labels": [%s]\n}\n',
+            ver, fit$shrunk, fit$n_genes_before, fit$n_genes_tested, fit$n_genes_filtered,
+            n_padj, n_up, n_down, top_str
+          )
+          writeLines(json_txt, "docs/airway_donor_stats.json")
+        shell: Rscript {0}
+      - name: Commit generated plot and stats to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/airway_donor_volcano.png docs/airway_donor_stats.json
+          git commit -m "Generate donor-adjusted GSE52778 airway volcano plot [skip ci]"
+          git push origin HEAD:docs/airway-donor-volcano
