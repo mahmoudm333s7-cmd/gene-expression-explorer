@@ -1,0 +1,15 @@
+{
+  "dataset": "GSE52778 (Bioconductor airway)",
+  "design": "~ donor + condition",
+  "contrast": "trt vs untrt",
+  "deseq2_version": "1.46.0",
+  "shrinkage": "normal prior",
+  "genes_before": 63677,
+  "genes_tested": 16139,
+  "genes_filtered": 47538,
+  "sig_padj_005": 4081,
+  "up_lfc1_padj005": 410,
+  "down_lfc1_padj005": 332,
+  "top_labels": ["SPARCL1", "CACNB2", "DUSP1", "SAMHD1", "MAOA", "GPX3", "STEAP2", "NEXN"]
+}
+
